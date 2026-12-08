@@ -86,7 +86,7 @@ final class AppModel {
     var maxImageBytes: Int { UserDefaults.standard.integer(forKey: Prefs.maxImageMB) * 1_000_000 }
 
     init(container: ModelContainer) {
-        UserDefaults.standard.register(defaults: [Prefs.maxItems: 100, Prefs.maxImageMB: 500])
+        UserDefaults.standard.register(defaults: [Prefs.maxItems: 100, Prefs.maxImageMB: 500, Prefs.menuItems: 18, Prefs.menuChars: 40])
         self.container = container
         self.images = ImageStore(directory: Store.imagesDirectory)
         self.pasteboard = Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general
@@ -206,4 +206,10 @@ final class AppModel {
 enum Prefs {
     static let maxItems = "maxItems"
     static let maxImageMB = "maxImageMB"
+    /// How many clips the menu bar menu lists.
+    static let menuItems = "menuItems"
+    /// How many characters of a text clip the menu shows.
+    static let menuChars = "menuChars"
+    /// Bundle ids of apps whose copies are never recorded.
+    static let ignoredApps = "ignoredApps"
 }

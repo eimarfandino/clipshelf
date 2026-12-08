@@ -64,6 +64,17 @@ enum SelfTest {
         copy(model, text: "otp 123456", extraTypes: ["org.nspasteboard.TransientType"])
         check("a copy marked transient is not recorded", items().count == 2)
 
+        // Ignored apps
+        model.monitor.frontmostApp = { ("Vault", "com.example.vault") }
+        model.monitor.ignoredBundleIDs = { ["com.example.vault"] }
+        copy(model, text: "from an ignored app")
+        check("a copy made in an ignored app is not recorded", items().count == 2)
+        model.monitor.ignoredBundleIDs = { [] }
+        copy(model, text: "from an allowed app")
+        check("a copy from another app is recorded, with its app name",
+              items().count == 3 && items().first?.sourceApp == "Vault")
+        model.delete(items()[0])
+
         // Pause
         model.isPaused = true
         copy(model, text: "while paused")

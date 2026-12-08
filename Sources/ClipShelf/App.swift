@@ -17,19 +17,19 @@ struct ClipShelfApp: App {
     @State private var model = AppModel(container: Store.makeContainer())
 
     var body: some Scene {
+        // A plain menu, like CopyClip: one line per clip, click to copy it again.
         MenuBarExtra {
-            HistoryView(style: .popover)
+            ClipMenu()
                 .environment(model)
-                .themed()
         } label: {
             MenuBarLabel()
                 .environment(model)
         }
-        .menuBarExtraStyle(.window)
+        .menuBarExtraStyle(.menu)
         .modelContainer(model.container)
 
         Window("ClipShelf History", id: "history") {
-            HistoryView(style: .window)
+            HistoryView()
                 .environment(model)
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
@@ -49,7 +49,7 @@ struct ClipShelfApp: App {
 }
 
 /// The menu bar icon. It is on screen from launch, so it also starts the
-/// seed data, self-test, and snapshot modes (the popover is not built until it is opened).
+/// seed data, self-test, and snapshot modes (the menu is not built until it is opened).
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow

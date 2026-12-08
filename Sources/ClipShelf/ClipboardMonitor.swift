@@ -10,6 +10,15 @@ final class ClipboardMonitor {
     private unowned let model: AppModel
     private var timer: Timer?
     private var lastChangeCount: Int
+    /// The app being used while the copy happens, as (name, bundle id). Replaced in the self-test.
+    var frontmostApp: () -> (name: String?, bundleID: String?) = {
+        let app = NSWorkspace.shared.frontmostApplication
+        return (app?.localizedName, app?.bundleIdentifier)
+    }
+    /// Apps whose copies are never recorded (Settings > Ignored Apps).
+    var ignoredBundleIDs: () -> Set<String> = {
+        Set(UserDefaults.standard.stringArray(forKey: Prefs.ignoredApps) ?? [])
+    }
 
     init(model: AppModel) {
         self.model = model
@@ -43,7 +52,9 @@ final class ClipboardMonitor {
         let types = (pasteboard.types ?? []).map(\.rawValue)
         guard !PasteboardPrivacy.shouldSkip(types: types) else { return }
 
-        let source = NSWorkspace.shared.frontmostApplication?.localizedName
+        let front = frontmostApp()
+        if let id = front.bundleID, ignoredBundleIDs().contains(id) { return }
+        let source = front.name
         // Text wins when a copy holds both text and an image (a spreadsheet range, a Finder file):
         // the text is what people expect to paste. A copy with only an image is kept as an image.
         if let text = pasteboard.string(forType: .string), model.addText(text, source: source) != nil {

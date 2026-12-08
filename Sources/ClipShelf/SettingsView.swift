@@ -1,3 +1,4 @@
+import AppKit
 import ServiceManagement
 import SwiftData
 import SwiftUI
@@ -25,6 +26,7 @@ struct SettingsView: View {
         Form {
             switch tab {
             case .general: GeneralSettings()
+            case .privacy: PrivacySettings()
             case .appearance: AppearanceSettings()
             }
         }
@@ -36,13 +38,14 @@ struct SettingsView: View {
 
 /// The Settings tabs. Snapshot mode walks through every case.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance
+    case general, privacy, appearance
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
+        case .privacy: "Privacy"
         case .appearance: "Appearance"
         }
     }
@@ -50,6 +53,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .privacy: "hand.raised"
         case .appearance: "paintpalette"
         }
     }
@@ -60,6 +64,8 @@ struct GeneralSettings: View {
     @Query private var items: [ClipItem]
     @AppStorage(Prefs.maxItems) private var maxItems = 100
     @AppStorage(Prefs.maxImageMB) private var maxImageMB = 500
+    @AppStorage(Prefs.menuItems) private var menuItems = 18
+    @AppStorage(Prefs.menuChars) private var menuChars = 40
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var imageBytes: Int { items.reduce(0) { $0 + $1.imageBytes } }
@@ -81,6 +87,19 @@ struct GeneralSettings: View {
         .onChange(of: maxImageMB) { model.trim() }
 
         Section {
+            Picker("Clips in the menu", selection: $menuItems) {
+                ForEach([10, 18, 25, 40], id: \.self) { Text("\($0)").tag($0) }
+            }
+            Picker("Characters per clip", selection: $menuChars) {
+                ForEach([30, 40, 60, 80], id: \.self) { Text("\($0)").tag($0) }
+            }
+        } header: {
+            Text("Menu")
+        } footer: {
+            Text("The first ten clips get the shortcuts Command-0 to Command-9 while the menu is open.")
+        }
+
+        Section {
             Toggle("Open at login", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, on in
                     do {
@@ -92,12 +111,61 @@ struct GeneralSettings: View {
         } header: {
             Text("Startup")
         }
+    }
+}
 
+struct PrivacySettings: View {
+    @State private var ignored: [String] = UserDefaults.standard.stringArray(forKey: Prefs.ignoredApps) ?? []
+
+    var body: some View {
         Section {
             Text("Copies that a password manager marks as secret are never recorded. Everything stays on this Mac.")
                 .foregroundStyle(.secondary)
         } header: {
-            Text("Privacy")
+            Text("Passwords")
         }
+
+        Section {
+            if ignored.isEmpty {
+                Text("No apps ignored")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(ignored, id: \.self) { id in
+                HStack {
+                    Label(Self.name(of: id), systemImage: "app")
+                    Spacer()
+                    Button("Remove", systemImage: "minus.circle") { remove(id) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Record copies from \(Self.name(of: id)) again")
+                }
+            }
+            Button("Add App…", systemImage: "plus") { add() }
+        } header: {
+            Text("Ignored apps")
+        } footer: {
+            Text("Anything copied while one of these apps is in front is not recorded.")
+        }
+    }
+
+    private func add() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(filePath: "/Applications")
+        panel.prompt = "Ignore"
+        guard panel.runModal() == .OK, let url = panel.url,
+              let id = Bundle(url: url)?.bundleIdentifier, !ignored.contains(id) else { return }
+        ignored.append(id)
+        UserDefaults.standard.set(ignored, forKey: Prefs.ignoredApps)
+    }
+
+    private func remove(_ id: String) {
+        ignored.removeAll { $0 == id }
+        UserDefaults.standard.set(ignored, forKey: Prefs.ignoredApps)
+    }
+
+    private static func name(of bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 }

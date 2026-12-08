@@ -4,16 +4,12 @@ import SwiftData
 import SwiftUI
 
 /// The clipboard history: search, filter tabs, the list, and a footer.
-/// It is the content of the menu bar popover and of the History window.
+/// It is the content of the History window (the menu bar item has its own plain menu, like CopyClip).
 struct HistoryView: View {
-    enum Style { case popover, window }
-
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.openWindow) private var openWindow
     @Query(sort: \ClipItem.createdAt, order: .reverse) private var items: [ClipItem]
     @State private var confirmClear = false
-    let style: Style
 
     private var visible: [ClipItem] {
         let query = model.search.trimmingCharacters(in: .whitespaces)
@@ -46,10 +42,7 @@ struct HistoryView: View {
             Divider()
 
             List(visible) { item in
-                ClipRow(item: item) {
-                    model.copyBack(item)
-                    if style == .popover { NSApp.keyWindow?.orderOut(nil) }
-                }
+                ClipRow(item: item) { model.copyBack(item) }
                 .listRowSeparator(.visible)
             }
             .listStyle(.plain)
@@ -92,13 +85,6 @@ struct HistoryView: View {
             Button("Clear", systemImage: "trash") { confirmClear = true }
                 .help("Remove everything except pinned items")
             Spacer()
-            if style == .popover {
-                Button("History Window", systemImage: "macwindow") {
-                    openWindow(id: "history")
-                    NSApp.activate()
-                }
-                .help("Open the history in its own window")
-            }
             Button("Settings", systemImage: "gearshape") {
                 NSApp.activate()
                 openSettings()
