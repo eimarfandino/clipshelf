@@ -28,6 +28,8 @@ final class ClipItem {
     var fingerprint: String = ""
     var sourceApp: String?
     var isPinned: Bool = false
+    /// When this clip last changed (copied again, pinned). With sync on, the newest change wins.
+    var updatedAt: Date = Date.now
 
     var kind: ClipKind { ClipKind(rawValue: kindRaw) ?? .text }
 
@@ -62,7 +64,7 @@ enum ClipFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// App-wide state that menus, popover, window, and Settings share.
+/// App-wide state that menus, window, and Settings share.
 @Observable
 final class AppModel {
     let container: ModelContainer
@@ -70,6 +72,7 @@ final class AppModel {
     /// The system clipboard. Tests and snapshots use a private one, so they never touch yours.
     let pasteboard: NSPasteboard
     @ObservationIgnored private(set) var monitor: ClipboardMonitor!
+    @ObservationIgnored private(set) var sync: SyncEngine!
 
     var filter: ClipFilter = .all
     var search = ""
@@ -85,14 +88,19 @@ final class AppModel {
     var maxItems: Int { UserDefaults.standard.integer(forKey: Prefs.maxItems) }
     var maxImageBytes: Int { UserDefaults.standard.integer(forKey: Prefs.maxImageMB) * 1_000_000 }
 
-    init(container: ModelContainer) {
+    /// `imagesDirectory`, `pasteboard`, `syncFolder` and `syncStateURL` are only set by the self-test,
+    /// which runs a second "Mac" next to the first.
+    init(container: ModelContainer, imagesDirectory: URL = Store.imagesDirectory, pasteboard: NSPasteboard? = nil,
+         syncFolder: URL? = nil, syncStateURL: URL = Store.syncStateURL) {
         UserDefaults.standard.register(defaults: [Prefs.maxItems: 200, Prefs.maxImageMB: 500, Prefs.menuItems: 20, Prefs.menuChars: 40])
         self.container = container
-        self.images = ImageStore(directory: Store.imagesDirectory)
-        self.pasteboard = Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general
+        self.images = ImageStore(directory: imagesDirectory)
+        self.pasteboard = pasteboard ?? (Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general)
         if !Store.isOverridden { isPaused = UserDefaults.standard.bool(forKey: "paused") }
         monitor = ClipboardMonitor(model: self)
         monitor.start()
+        sync = SyncEngine(model: self, overrideFolder: syncFolder, stateURL: syncStateURL)
+        sync.start()
     }
 
     private var context: ModelContext { container.mainContext }
@@ -101,10 +109,31 @@ final class AppModel {
         (try? context.fetch(FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
     }
 
-    private func existing(fingerprint: String) -> ClipItem? {
+    func item(uuid: UUID) -> ClipItem? {
+        var query = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.uuid == uuid })
+        query.fetchLimit = 1
+        return (try? context.fetch(query))?.first
+    }
+
+    func item(fingerprint: String) -> ClipItem? {
         var query = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.fingerprint == fingerprint })
         query.fetchLimit = 1
         return (try? context.fetch(query))?.first
+    }
+
+    func save() { try? context.save() }
+
+    /// Adds a clip that came from another Mac (no sharing back, no trimming here).
+    func insertImported(_ item: ClipItem) {
+        context.insert(item)
+        save()
+    }
+
+    /// Marks a clip as changed now and shares the change.
+    func touch(_ item: ClipItem) {
+        item.updatedAt = .now
+        save()
+        sync.push(item)
     }
 
     // MARK: Recording
@@ -114,16 +143,16 @@ final class AppModel {
     func addText(_ text: String, source: String?) -> ClipItem? {
         guard ClipText.isWorthKeeping(text) else { return nil }
         let fingerprint = ClipText.fingerprint(text: text)
-        if let old = existing(fingerprint: fingerprint) {
+        if let old = item(fingerprint: fingerprint) {
             old.createdAt = .now
-            try? context.save()
+            touch(old)
             return old
         }
         let item = ClipItem(kind: .text, fingerprint: fingerprint)
         item.text = text
         item.sourceApp = source
         context.insert(item)
-        finishInsert()
+        finishInsert(item)
         return item
     }
 
@@ -131,9 +160,9 @@ final class AppModel {
     @discardableResult
     func addImage(png: Data, source: String?) -> ClipItem? {
         let fingerprint = ClipText.fingerprint(png)
-        if let old = existing(fingerprint: fingerprint) {
+        if let old = item(fingerprint: fingerprint) {
             old.createdAt = .now
-            try? context.save()
+            touch(old)
             return old
         }
         guard let size = ImageStore.pixelSize(of: png) else { return nil }
@@ -147,12 +176,13 @@ final class AppModel {
         item.thumbnail = ImageStore.thumbnail(of: png)
         item.sourceApp = source
         context.insert(item)
-        finishInsert()
+        finishInsert(item)
         return item
     }
 
-    private func finishInsert() {
-        try? context.save()
+    private func finishInsert(_ item: ClipItem) {
+        save()
+        sync.push(item)
         trim()
     }
 
@@ -172,18 +202,25 @@ final class AppModel {
         }
         monitor.ignoreCurrentContents()
         item.createdAt = .now
-        try? context.save()
+        touch(item)
     }
 
+    /// Deletes a clip here and on every Mac that shares the history.
     func delete(_ item: ClipItem) {
+        sync.pushDeletion(of: item)
+        remove(item)
+    }
+
+    /// Removes a clip from this Mac only (history limits, or a deletion that came from another Mac).
+    func remove(_ item: ClipItem) {
         if let name = item.imageFileName { images.remove(named: name) }
         context.delete(item)
-        try? context.save()
+        save()
     }
 
     func togglePin(_ item: ClipItem) {
         item.isPinned.toggle()
-        try? context.save()
+        touch(item)
     }
 
     /// Removes everything except pinned items.
@@ -191,14 +228,18 @@ final class AppModel {
         for item in allItems() where !item.isPinned { delete(item) }
     }
 
-    /// Applies the history limits from Settings.
+    /// Applies the history limits from Settings. Limits are per Mac: a clip that is
+    /// trimmed here stays on your other Macs, and is not brought back here.
     func trim(maxItems: Int? = nil, maxImageBytes: Int? = nil) {
         let items = allItems()
         let maxItems = maxItems ?? self.maxItems
         let maxImageBytes = maxImageBytes ?? self.maxImageBytes
         let entries = items.map { TrimEntry(id: $0.uuid, createdAt: $0.createdAt, isPinned: $0.isPinned, imageBytes: $0.imageBytes) }
         let doomed = Set(HistoryTrim.idsToDelete(entries, maxItems: maxItems, maxImageBytes: maxImageBytes))
-        for item in items where doomed.contains(item.uuid) { delete(item) }
+        for item in items where doomed.contains(item.uuid) {
+            sync.markTrimmed(item.uuid)
+            remove(item)
+        }
     }
 }
 
@@ -212,4 +253,6 @@ enum Prefs {
     static let menuChars = "menuChars"
     /// Bundle ids of apps whose copies are never recorded.
     static let ignoredApps = "ignoredApps"
+    /// Share the history through iCloud Drive.
+    static let sync = "syncICloud"
 }

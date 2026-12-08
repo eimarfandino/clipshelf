@@ -57,3 +57,35 @@ import Testing
         #expect(Set(doomed) == Set([list[1].id, list[2].id]))
     }
 }
+
+@Suite struct SyncRulesTests {
+    private let early = Date(timeIntervalSince1970: 1_000)
+    private let late = Date(timeIntervalSince1970: 2_000)
+
+    @Test func newestChangeWins() {
+        #expect(SyncRules.remoteWins(remoteUpdated: late, localUpdated: early))
+        #expect(!SyncRules.remoteWins(remoteUpdated: early, localUpdated: late))
+        #expect(!SyncRules.remoteWins(remoteUpdated: early, localUpdated: early))
+    }
+
+    @Test func timesAreComparedInMilliseconds() {
+        let base = Date(timeIntervalSince1970: 1_000.0004)
+        let sameMillisecond = Date(timeIntervalSince1970: 1_000.0009)
+        #expect(!SyncRules.remoteWins(remoteUpdated: base, localUpdated: sameMillisecond))
+        #expect(!SyncRules.localWins(remoteUpdated: base, localUpdated: sameMillisecond))
+        #expect(SyncRules.localWins(remoteUpdated: early, localUpdated: late))
+    }
+
+    @Test func deletionLosesToALaterChange() {
+        #expect(SyncRules.deletionApplies(deletedAt: late, localUpdated: early))
+        #expect(!SyncRules.deletionApplies(deletedAt: early, localUpdated: late))
+    }
+
+    @Test func bothMacsPickTheSameTwin() {
+        let a = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let b = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        // Mac with a sees b: keeps a. Mac with b sees a: adopts a.
+        #expect(!SyncRules.adoptRemoteIdentity(remote: b, local: a))
+        #expect(SyncRules.adoptRemoteIdentity(remote: a, local: b))
+    }
+}

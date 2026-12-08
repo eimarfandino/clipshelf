@@ -103,6 +103,9 @@ enum Store {
         return url.deletingLastPathComponent().appending(path: "Images", directoryHint: .isDirectory)
     }
 
+    /// Where sync remembers which clips this Mac trimmed on purpose.
+    static var syncStateURL: URL { URL(fileURLWithPath: url.path + "-sync-state.json") }
+
     static func makeContainer() -> ModelContainer {
         do {
             return try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(url: url))

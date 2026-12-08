@@ -73,6 +73,7 @@ struct GeneralSettings: View {
     @AppStorage(Prefs.maxImageMB) private var maxImageMB = 500
     @AppStorage(Prefs.menuItems) private var menuItems = 20
     @AppStorage(Prefs.menuChars) private var menuChars = 40
+    @AppStorage(Prefs.sync) private var syncOn = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var imageBytes: Int { items.reduce(0) { $0 + $1.imageBytes } }
@@ -100,6 +101,27 @@ struct GeneralSettings: View {
             Text("Images")
         } footer: {
             Text("Images use \(Int64(imageBytes).formatted(.byteCount(style: .file))) now. The oldest go first; pinned items are never removed.")
+        }
+
+        Section {
+            Toggle("Sync through iCloud Drive", isOn: $syncOn)
+                .onChange(of: syncOn) {
+                    model.sync.settingChanged()
+                    // No iCloud Drive on this Mac: switch back off and keep the message.
+                    if syncOn, model.sync.status.hasPrefix("iCloud Drive is not available") { syncOn = false }
+                }
+            if syncOn {
+                LabeledContent("Status") {
+                    Text(model.sync.status)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                Button("Sync Now", systemImage: "arrow.triangle.2.circlepath") { model.sync.syncNow() }
+            }
+        } header: {
+            Text("Sync")
+        } footer: {
+            Text("Clips, images included, are saved as files in iCloud Drive/ClipShelf and shared with your other Macs. Anyone who can open that folder can read them. Deleting a clip deletes it everywhere; history limits stay per Mac.")
         }
 
         Section("Options") {

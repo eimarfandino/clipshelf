@@ -137,6 +137,89 @@ enum SelfTest {
         model.clearHistory()
         for item in items() { model.togglePin(item) }
         model.clearHistory()
+
+        runSync(model)
+    }
+
+    /// Two Macs: this app (A) and a second model (B) with its own database, images folder and clipboard,
+    /// sharing one folder, as two Macs share iCloud Drive/ClipShelf.
+    private static func runSync(_ a: AppModel) {
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: "/tmp/ClipShelf-selftest-sync-\(getpid())", isDirectory: true)
+        try? fm.removeItem(at: root)
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let shared = root.appending(path: "iCloud-Drive-ClipShelf", directoryHint: .isDirectory)
+        guard let containerB = try? ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(url: root.appending(path: "b.store"))) else {
+            check("a second Mac can be set up for the sync test", false)
+            return
+        }
+        let b = AppModel(container: containerB, imagesDirectory: root.appending(path: "b-images", directoryHint: .isDirectory),
+                         pasteboard: NSPasteboard(name: .init("com.efandino.clipshelf.test.b")),
+                         syncFolder: shared, syncStateURL: root.appending(path: "b-state.json"))
+        a.sync.overrideFolder = shared
+        func texts(_ m: AppModel) -> Set<String> { Set(m.allItems().compactMap(\.text)) }
+        check("sync test starts with two empty Macs", a.allItems().isEmpty && b.allItems().isEmpty)
+
+        // Text and images travel
+        copy(a, text: "one")
+        b.sync.pull()
+        check("sync: text copied on Mac A shows up on Mac B", texts(b) == ["one"])
+
+        let png = SeedData.samplePNG(width: 800, height: 500, hue: 0.1, label: "Sync")
+        copy(a, png: png)
+        b.sync.pull()
+        let imageOnB = b.allItems().first { $0.kind == .image }
+        check("sync: an image copied on A shows up on B", imageOnB != nil)
+        check("sync: the image on B is the same PNG, byte for byte",
+              imageOnB?.imageFileName.flatMap { b.images.data(named: $0) } == png)
+        check("sync: B makes its own thumbnail and keeps the size",
+              (imageOnB?.thumbnail?.count ?? 0) > 0 && imageOnB?.pixelWidth == 800 && imageOnB?.pixelHeight == 500)
+
+        // Changes travel
+        if let one = a.allItems().first(where: { $0.text == "one" }) { a.togglePin(one) }
+        b.sync.pull()
+        check("sync: pinning on A pins on B", b.allItems().first { $0.text == "one" }?.isPinned == true)
+
+        // Deleting travels
+        if let image = b.allItems().first(where: { $0.kind == .image }) { b.delete(image) }
+        a.sync.pull()
+        check("sync: deleting an image on B deletes it on A", !a.allItems().contains { $0.kind == .image })
+        check("sync: the image file leaves the shared folder",
+              !fm.fileExists(atPath: shared.appending(path: "images").path) || ((try? fm.contentsOfDirectory(atPath: shared.appending(path: "images").path)) ?? []).isEmpty)
+
+        // The same text copied on both Macs before they met: one clip, same id, on both
+        copy(a, text: "twin")
+        copy(b, text: "twin")
+        a.sync.pull(); b.sync.pull(); a.sync.pull(); b.sync.pull()
+        let twinsA = a.allItems().filter { $0.text == "twin" }
+        let twinsB = b.allItems().filter { $0.text == "twin" }
+        check("sync: the same text copied on both Macs ends as one clip on each", twinsA.count == 1 && twinsB.count == 1)
+        check("sync: both Macs agree on that clip's id", twinsA.first?.uuid == twinsB.first?.uuid)
+
+        // Delete everything on A: unpinned clips go from B too, pinned stay
+        a.clearHistory()
+        b.sync.pull()
+        check("sync: Delete All History on A keeps pinned and removes the rest on B", texts(b) == ["one"])
+
+        // Limits are per Mac
+        copy(a, text: "t1"); copy(a, text: "t2"); copy(a, text: "t3")
+        b.sync.pull()
+        a.trim(maxItems: 1, maxImageBytes: .max)
+        b.sync.pull()
+        a.sync.pull()
+        check("sync: trimming on A keeps the clips on B", texts(b) == ["one", "t1", "t2", "t3"])
+        check("sync: A does not bring back what it trimmed", texts(a) == ["one", "t3"])
+
+        // No churn: pulling again changes nothing
+        let before = a.allItems().map(\.uuid)
+        a.sync.pull(); b.sync.pull(); a.sync.pull()
+        check("sync: pulling again changes nothing", a.allItems().map(\.uuid) == before)
+
+        a.sync.overrideFolder = nil
+        try? fm.removeItem(at: root)
+        try? fm.removeItem(at: Store.syncStateURL)
+        for item in a.allItems() where item.isPinned { a.togglePin(item) }
+        a.clearHistory()
     }
 
     private static func check(_ name: String, _ ok: Bool, _ detail: String = "") {

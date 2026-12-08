@@ -35,7 +35,9 @@ Native, system accent color, decided by the agent.
 - History, images included, survives quit and relaunch.
 - Password-manager copies are not recorded.
 
+## Sync (added)
+Optional, off by default: clips are shared as small files in iCloud Drive/ClipShelf (no paid developer account needed; CloudKit was ruled out because the Apple ID is free). Newest change wins, deletions travel as markers, history limits stay per Mac.
+
 ## Not in version one
-- iCloud sync (later: nice to have; CloudKit needs a signed build with a developer team, so it is a stretch, not a requirement).
 - Auto-paste into other apps (needs Accessibility permission).
 - Rich text, file and other pasteboard types beyond plain text and images.
