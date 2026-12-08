@@ -3,7 +3,7 @@ import ClipShelfKit
 import SwiftData
 import SwiftUI
 
-/// The menu bar menu. Like CopyClip: a plain menu with one line per clip,
+/// The menu bar menu: a plain menu with one line per clip,
 /// Command-0 to Command-9 for the first ten, then Delete All History,
 /// Preferences, and Quit. Images show a small thumbnail beside their size.
 struct ClipMenu: View {

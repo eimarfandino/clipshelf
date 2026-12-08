@@ -4,7 +4,7 @@ import SwiftData
 import SwiftUI
 
 /// The clipboard history: search, filter tabs, the list, and a footer.
-/// It is the content of the History window (the menu bar item has its own plain menu, like CopyClip).
+/// It is the content of the History window (the menu bar item has its own plain menu).
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings

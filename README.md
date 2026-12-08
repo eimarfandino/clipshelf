@@ -2,7 +2,7 @@
 
 A clipboard history for the Mac menu bar that keeps **images as well as text**.
 
-ClipShelf works like CopyClip: click the menu bar icon, pick an earlier copy, and it goes back on your clipboard. The difference is that screenshots and copied pictures are kept too, with a thumbnail in the menu.
+Click the menu bar icon, pick an earlier copy, and it goes back on your clipboard. Text is kept, and so are screenshots and copied pictures, with a thumbnail in the menu.
 
 It is a personal tool, written in native Swift and SwiftUI. Everything stays on your Mac unless you turn on iCloud Drive sync.
 

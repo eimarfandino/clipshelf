@@ -4,8 +4,8 @@ import ServiceManagement
 import SwiftData
 import SwiftUI
 
-/// The Settings window (Command-Comma). Same tabs as CopyClip's Preferences:
-/// General, Ignored Apps, Clips Management; plus Appearance.
+/// The Settings window (Command-Comma). Tabs: General, Ignored Apps,
+/// Clips Management, and Appearance.
 /// Each tab is a grouped Form that sizes to its content, so the
 /// window grows to fit and shows no scroll bar it does not need.
 struct SettingsView: View {
@@ -166,7 +166,7 @@ struct InstalledApp: Identifiable, Hashable {
     let name: String
     let path: String
 
-    /// Apps in the usual folders, sorted by name. Helpers and agents are included, as in CopyClip.
+    /// Apps in the usual folders, sorted by name. Helpers and agents are included.
     static func scan() -> [InstalledApp] {
         let folders = ["/Applications", "/Applications/Utilities", "/System/Applications",
                        "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]

@@ -17,7 +17,7 @@ struct ClipShelfApp: App {
     @State private var model = AppModel(container: Store.makeContainer())
 
     var body: some Scene {
-        // A plain menu, like CopyClip: one line per clip, click to copy it again.
+        // A plain menu: one line per clip, click to copy it again.
         MenuBarExtra {
             ClipMenu()
                 .environment(model)
