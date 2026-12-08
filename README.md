@@ -25,15 +25,24 @@ It is a personal tool, written in native Swift and SwiftUI. Everything stays on 
 
 ## Download
 
-Get `ClipShelf-<version>.dmg` from the [Releases page](https://github.com/eimarfandino/clipshelf/releases), open it, and drag ClipShelf to Applications.
+Get the latest `ClipShelf-<version>.dmg` from the [Releases page](https://github.com/eimarfandino/clipshelf/releases/latest). It needs a Mac with Apple silicon running macOS 26 or later.
 
-The app is not notarized by Apple, so macOS blocks the first launch on a Mac it was downloaded to. Right-click the app and choose Open, or run:
+1. Open the DMG and drag ClipShelf to Applications.
+2. Open it. The app is not notarized by Apple, so macOS blocks the first launch of a downloaded copy. Right-click ClipShelf and choose Open, or run:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/ClipShelf.app
+   ```
+
+3. Look for the paperclip in the menu bar. ClipShelf has no Dock icon.
+
+To check the download, compare its checksum with the `.sha256` file on the same release:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/ClipShelf.app
+shasum -a 256 ~/Downloads/ClipShelf-<version>.dmg
 ```
 
-Release builds are signed ad hoc, so macOS may ask for the Screen Recording permission again after each update.
+Release builds are made by GitHub Actions and signed ad hoc, so macOS may ask for the Screen Recording permission again after each update. There is no automatic updater: download the new DMG and replace the app. See [Releases](#releases) for how versions are chosen.
 
 ## Build and install
 
@@ -45,7 +54,7 @@ cd clipshelf
 
 `build.sh` builds a release binary, wraps it in `ClipShelf.app`, signs it, installs it to `~/Applications/ClipShelf.app`, and (with `--open`) restarts the app. Build output goes to `~/Library/Developer/ClipShelf`, outside the repo.
 
-To make the downloadable disk image, run `tools/make-dmg.sh`. It builds the app and writes `dist/ClipShelf-<version>.dmg`.
+To make the disk image yourself, run `tools/make-dmg.sh`. It builds the app and writes `dist/ClipShelf-<version>.dmg`. Set `VERSION=1.2.3` to stamp a version.
 
 **Signing.** The script signs with the first "Apple Development" certificate in your keychain (a free Apple ID works: Xcode > Settings > Accounts > Manage Certificates), and falls back to ad hoc signing. Use a certificate if you can: macOS stores permissions per signature, and ad hoc builds ask again after every rebuild. Set `SIGN_IDENTITY` to pick a specific one.
 
