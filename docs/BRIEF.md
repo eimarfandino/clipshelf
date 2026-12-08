@@ -38,6 +38,9 @@ Native, system accent color, decided by the agent.
 ## Sync (added)
 Optional, off by default: clips are shared as small files in iCloud Drive/ClipShelf (no paid developer account needed; CloudKit was ruled out because the Apple ID is free). Newest change wins, deletions travel as markers, history limits stay per Mac.
 
+## Screenshot shortcut (added)
+⌘⇧2 (any app) drags a screen area into the clipboard, like ⌘⇧4 without the Desktop file, using macOS's `screencapture -i -c`. The clipboard monitor then records it as an image. Toggle in Settings > General > Screenshots; also in the menu. First use asks for Screen Recording permission.
+
 ## Not in version one
 - Auto-paste into other apps (needs Accessibility permission).
 - Rich text, file and other pasteboard types beyond plain text and images.

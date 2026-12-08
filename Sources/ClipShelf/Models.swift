@@ -92,7 +92,8 @@ final class AppModel {
     /// which runs a second "Mac" next to the first.
     init(container: ModelContainer, imagesDirectory: URL = Store.imagesDirectory, pasteboard: NSPasteboard? = nil,
          syncFolder: URL? = nil, syncStateURL: URL = Store.syncStateURL) {
-        UserDefaults.standard.register(defaults: [Prefs.maxItems: 200, Prefs.maxImageMB: 500, Prefs.menuItems: 20, Prefs.menuChars: 40])
+        UserDefaults.standard.register(defaults: [Prefs.maxItems: 200, Prefs.maxImageMB: 500, Prefs.menuItems: 20, Prefs.menuChars: 40,
+                                                       Prefs.screenshotHotkey: true])
         self.container = container
         self.images = ImageStore(directory: imagesDirectory)
         self.pasteboard = pasteboard ?? (Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general)
@@ -255,4 +256,6 @@ enum Prefs {
     static let ignoredApps = "ignoredApps"
     /// Share the history through iCloud Drive.
     static let sync = "syncICloud"
+    /// Command-Shift-2 takes a screenshot of an area to the clipboard.
+    static let screenshotHotkey = "screenshotHotkey"
 }

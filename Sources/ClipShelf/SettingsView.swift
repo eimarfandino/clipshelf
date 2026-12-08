@@ -74,6 +74,7 @@ struct GeneralSettings: View {
     @AppStorage(Prefs.menuItems) private var menuItems = 20
     @AppStorage(Prefs.menuChars) private var menuChars = 40
     @AppStorage(Prefs.sync) private var syncOn = false
+    @AppStorage(Prefs.screenshotHotkey) private var screenshotOn = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var imageBytes: Int { items.reduce(0) { $0 + $1.imageBytes } }
@@ -124,7 +125,9 @@ struct GeneralSettings: View {
             Text("Clips, images included, are saved as files in iCloud Drive/ClipShelf and shared with your other Macs. Anyone who can open that folder can read them. Deleting a clip deletes it everywhere; history limits stay per Mac.")
         }
 
-        Section("Options") {
+        Section {
+            Toggle("Screenshot area to clipboard (⌘⇧2)", isOn: $screenshotOn)
+                .help("Drag a rectangle anywhere on screen. The picture goes to the clipboard and your history, with no file saved. Space picks a window, Escape cancels.")
             Toggle("Start ClipShelf at system startup", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, on in
                     do {
@@ -134,6 +137,12 @@ struct GeneralSettings: View {
                     }
                 }
             Toggle("Record clipboard history", isOn: Binding(get: { !model.isPaused }, set: { model.isPaused = !$0 }))
+        } header: {
+            Text("Options")
+        } footer: {
+            if screenshotOn, ScreenshotHotkey.shared.registrationFailed {
+                Text("Another app already uses ⌘⇧2, so the shortcut is off. The menu item still works.")
+            }
         }
     }
 

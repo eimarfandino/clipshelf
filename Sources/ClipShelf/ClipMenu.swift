@@ -33,6 +33,10 @@ struct ClipMenu: View {
             NSApp.activate()
             openWindow(id: "history")
         }
+        Button("Screenshot Area to Clipboard", systemImage: "camera.viewfinder") {
+            ScreenshotHotkey.shared.captureArea()
+        }
+        .keyboardShortcut("2", modifiers: [.command, .shift])
         Toggle(isOn: Bindable(model).isPaused) { Text("Pause Recording") }
         Button(items.contains(where: \.isPinned) ? "Delete History (Keep Pinned)" : "Delete All History") {
             if Confirm.delete("Delete all history?", detail: "Pinned clips stay. This cannot be undone.") { model.clearHistory() }

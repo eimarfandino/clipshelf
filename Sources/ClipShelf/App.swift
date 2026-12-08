@@ -54,9 +54,11 @@ struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @AppStorage(Prefs.screenshotHotkey) private var screenshotHotkey = true
 
     var body: some View {
         Image(systemName: model.isPaused ? "paperclip.badge.ellipsis" : "paperclip")
+            .onChange(of: screenshotHotkey) { ScreenshotHotkey.shared.setEnabled(screenshotHotkey) }
             .task {
                 SeedData.insertIfRequested(into: model)
                 SelfTest.runIfRequested(model: model)
@@ -69,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A menu bar app: no Dock icon, and it keeps running with no window open.
         NSApp.setActivationPolicy(.accessory)
+        // Command-Shift-2 must work from launch, before the menu is ever opened.
+        // Tests and snapshots must not grab the shortcut from the real app.
+        if !Store.isOverridden {
+            ScreenshotHotkey.shared.setEnabled(UserDefaults.standard.object(forKey: Prefs.screenshotHotkey) as? Bool ?? true)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
