@@ -23,6 +23,16 @@ It is a personal tool, written in native Swift and SwiftUI. Everything stays on 
 - macOS 26 or later
 - Xcode 26 or later (for the Swift 6.2 toolchain). There is no Xcode project: ClipShelf is a Swift package.
 
+## Download
+
+Get `ClipShelf-<version>.dmg` from the [Releases page](https://github.com/eimarfandino/clipshelf/releases), open it, and drag ClipShelf to Applications.
+
+The app is not notarized by Apple, so macOS blocks the first launch on a Mac it was downloaded to. Right-click the app and choose Open, or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/ClipShelf.app
+```
+
 ## Build and install
 
 ```bash
@@ -32,6 +42,8 @@ cd clipshelf
 ```
 
 `build.sh` builds a release binary, wraps it in `ClipShelf.app`, signs it, installs it to `~/Applications/ClipShelf.app`, and (with `--open`) restarts the app. Build output goes to `~/Library/Developer/ClipShelf`, outside the repo.
+
+To make the downloadable disk image, run `tools/make-dmg.sh`. It builds the app and writes `dist/ClipShelf-<version>.dmg`.
 
 **Signing.** The script signs with the first "Apple Development" certificate in your keychain (a free Apple ID works: Xcode > Settings > Accounts > Manage Certificates), and falls back to ad hoc signing. Use a certificate if you can: macOS stores permissions per signature, and ad hoc builds ask again after every rebuild. Set `SIGN_IDENTITY` to pick a specific one.
 
