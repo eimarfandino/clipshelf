@@ -9,7 +9,6 @@ struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Query(sort: \ClipItem.createdAt, order: .reverse) private var items: [ClipItem]
-    @State private var confirmClear = false
 
     private var visible: [ClipItem] {
         let query = model.search.trimmingCharacters(in: .whitespaces)
@@ -56,11 +55,6 @@ struct HistoryView: View {
         .frame(width: 380, height: 520)
         .gridArea("history", inset: Space.md)
         .noInitialFocus()
-        .confirmationDialog("Clear the history?", isPresented: $confirmClear) {
-            Button("Clear History", role: .destructive) { model.clearHistory() }
-        } message: {
-            Text("Pinned items stay. This cannot be undone.")
-        }
     }
 
     @ViewBuilder
@@ -82,7 +76,9 @@ struct HistoryView: View {
                 model.isPaused.toggle()
             }
             .help(model.isPaused ? "Record copies again" : "Stop recording copies")
-            Button("Clear", systemImage: "trash") { confirmClear = true }
+            Button("Clear", systemImage: "trash") {
+                if Confirm.delete("Delete all history?", detail: "Pinned clips stay. This cannot be undone.") { model.clearHistory() }
+            }
                 .help("Remove everything except pinned items")
             Spacer()
             Button("Settings", systemImage: "gearshape") {

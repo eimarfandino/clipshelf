@@ -11,7 +11,7 @@ struct ClipMenu: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Query(sort: \ClipItem.createdAt, order: .reverse) private var items: [ClipItem]
-    @AppStorage(Prefs.menuItems) private var menuItems = 18
+    @AppStorage(Prefs.menuItems) private var menuItems = 20
     @AppStorage(Prefs.menuChars) private var menuChars = 40
 
     /// Pinned clips first, then the newest, up to the number set in Settings.
@@ -35,7 +35,7 @@ struct ClipMenu: View {
         }
         Toggle(isOn: Bindable(model).isPaused) { Text("Pause Recording") }
         Button(items.contains(where: \.isPinned) ? "Delete History (Keep Pinned)" : "Delete All History") {
-            model.clearHistory()
+            if Confirm.delete("Delete all history?", detail: "Pinned clips stay. This cannot be undone.") { model.clearHistory() }
         }
         .disabled(items.isEmpty)
         Divider()

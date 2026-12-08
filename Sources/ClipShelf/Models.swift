@@ -86,7 +86,7 @@ final class AppModel {
     var maxImageBytes: Int { UserDefaults.standard.integer(forKey: Prefs.maxImageMB) * 1_000_000 }
 
     init(container: ModelContainer) {
-        UserDefaults.standard.register(defaults: [Prefs.maxItems: 100, Prefs.maxImageMB: 500, Prefs.menuItems: 18, Prefs.menuChars: 40])
+        UserDefaults.standard.register(defaults: [Prefs.maxItems: 200, Prefs.maxImageMB: 500, Prefs.menuItems: 20, Prefs.menuChars: 40])
         self.container = container
         self.images = ImageStore(directory: Store.imagesDirectory)
         self.pasteboard = Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general
