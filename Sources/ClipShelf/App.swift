@@ -2,10 +2,10 @@ import AppKit
 import SwiftData
 import SwiftUI
 
-// ClipShelf
-//   ClipShelf                      the app
-//   APP_STORE=<file> ClipShelf     use another database (tests, experiments)
-//   APP_SNAPSHOT=<dir> ClipShelf   save a PNG of every sidebar page and Settings tab in light and dark mode, then quit
+// ClipShelf: a menu bar clipboard history for text and images.
+//   ClipShelf                      the app (no Dock icon: look in the menu bar)
+//   APP_STORE=<file> ClipShelf     use another database, images folder, and clipboard (tests, experiments)
+//   APP_SNAPSHOT=<dir> ClipShelf   save a PNG of the History window and every Settings tab in light and dark mode, then quit
 //   APP_SEED=1 ClipShelf           fill an empty /tmp store with sample items (tools/snap.sh)
 //   ClipShelf --selftest           run the self-test on a /tmp store and quit with 0 or 1 (tools/selftest.sh)
 //   APP_ACCENT=<id> ClipShelf      run with another accent from Theme.all (UI/Theme.swift)
@@ -17,42 +17,61 @@ struct ClipShelfApp: App {
     @State private var model = AppModel(container: Store.makeContainer())
 
     var body: some Scene {
-        Window("ClipShelf", id: "main") {
-            ContentView()
+        MenuBarExtra {
+            HistoryView(style: .popover)
+                .environment(model)
+                .themed()
+        } label: {
+            MenuBarLabel()
+                .environment(model)
+        }
+        .menuBarExtraStyle(.window)
+        .modelContainer(model.container)
+
+        Window("ClipShelf History", id: "history") {
+            HistoryView(style: .window)
                 .environment(model)
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
-                .frame(minWidth: 760, minHeight: 480)
         }
         .modelContainer(model.container)
-        .defaultSize(width: 1100, height: 720)
-        .windowToolbarStyle(.unified)
-        .commands {
-            SidebarCommands()
-            ToolbarCommands()
-            CommandGroup(replacing: .newItem) {
-                Button("New Item") { model.addItem() }
-                    .keyboardShortcut("n")
-            }
-        }
+        .defaultLaunchBehavior(.suppressed)
+        .windowResizability(.contentSize)
 
         Settings {
             SettingsView()
                 .environment(model)
                 .themed()
         }
+        .modelContainer(model.container)
         .windowResizability(.contentSize)
+    }
+}
+
+/// The menu bar icon. It is on screen from launch, so it also starts the
+/// seed data, self-test, and snapshot modes (the popover is not built until it is opened).
+struct MenuBarLabel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Image(systemName: model.isPaused ? "paperclip.badge.ellipsis" : "paperclip")
+            .task {
+                SeedData.insertIfRequested(into: model)
+                SelfTest.runIfRequested(model: model)
+                Snapshot.runIfRequested(model: model, openWindow: openWindow, openSettings: openSettings)
+            }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Started from a terminal, the process is not a foreground app yet.
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        // A menu bar app: no Dock icon, and it keeps running with no window open.
+        NSApp.setActivationPolicy(.accessory)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     /// The self-test's result becomes the exit code, after a normal quit.
     func applicationWillTerminate(_ notification: Notification) {
@@ -60,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Where the data lives: ~/Library/Application Support/ClipShelf/ClipShelf.store
+/// Where the data lives: ~/Library/Application Support/ClipShelf/ClipShelf.store, with images in Images/ beside it.
 enum Store {
     /// True when APP_STORE points somewhere else (tests, snapshots, seed data).
     static var isOverridden: Bool {
@@ -76,9 +95,17 @@ enum Store {
         return dir.appending(path: "ClipShelf.store")
     }
 
+    /// Full-size image files. A test store gets its own folder next to the store file.
+    static var imagesDirectory: URL {
+        if isOverridden {
+            return URL(fileURLWithPath: url.path + "-images", isDirectory: true)
+        }
+        return url.deletingLastPathComponent().appending(path: "Images", directoryHint: .isDirectory)
+    }
+
     static func makeContainer() -> ModelContainer {
         do {
-            return try ModelContainer(for: Item.self, configurations: ModelConfiguration(url: url))
+            return try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(url: url))
         } catch {
             fatalError("Could not open the database at \(url.path): \(error)")
         }

@@ -1,61 +1,209 @@
+import AppKit
 import Foundation
 import SwiftData
 import ClipShelfKit
 
-@Model
-final class Item {
-    var title: String
-    var notes: String = ""
-    var isStarred: Bool = false
-    var createdAt: Date = Date.now
-    /// A stable id for links, sync, and the agent CLI.
-    var uuid: UUID = UUID()
+enum ClipKind: String {
+    case text, image
+}
 
-    init(title: String) {
-        self.title = title
+/// One thing that was copied: a piece of text, or an image.
+/// Every property has a default value, so the model could sync through CloudKit later.
+@Model
+final class ClipItem {
+    var uuid: UUID = UUID()
+    var kindRaw: String = ClipKind.text.rawValue
+    var createdAt: Date = Date.now
+    /// The copied text (text items).
+    var text: String?
+    /// File name of the full-size PNG inside the images folder (image items).
+    var imageFileName: String?
+    /// A small PNG for list rows (image items).
+    var thumbnail: Data?
+    var pixelWidth: Int = 0
+    var pixelHeight: Int = 0
+    /// Size of the PNG file on disk.
+    var imageBytes: Int = 0
+    /// Content fingerprint: copying the same thing again keeps one item.
+    var fingerprint: String = ""
+    var sourceApp: String?
+    var isPinned: Bool = false
+
+    var kind: ClipKind { ClipKind(rawValue: kindRaw) ?? .text }
+
+    init(kind: ClipKind, fingerprint: String) {
+        self.kindRaw = kind.rawValue
+        self.fingerprint = fingerprint
     }
 }
 
-/// The sidebar pages. Snapshot mode walks through every case.
-enum SidebarItem: String, CaseIterable, Identifiable {
-    case all, starred
+/// The filter tabs at the top of the history. Snapshot mode walks through every case.
+enum ClipFilter: String, CaseIterable, Identifiable {
+    case all, text, images, pinned
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .all: "All Items"
-        case .starred: "Starred"
+        case .all: "All"
+        case .text: "Text"
+        case .images: "Images"
+        case .pinned: "Pinned"
         }
     }
 
-    var symbol: String {
+    func matches(_ item: ClipItem) -> Bool {
         switch self {
-        case .all: "tray"
-        case .starred: "star"
+        case .all: true
+        case .text: item.kind == .text
+        case .images: item.kind == .image
+        case .pinned: item.isPinned
         }
     }
 }
 
-/// App-wide state that menus, toolbars, and views share.
+/// App-wide state that menus, popover, window, and Settings share.
 @Observable
 final class AppModel {
     let container: ModelContainer
-    var sidebar: SidebarItem? = .all
-    var selection: PersistentIdentifier?
+    let images: ImageStore
+    /// The system clipboard. Tests and snapshots use a private one, so they never touch yours.
+    let pasteboard: NSPasteboard
+    @ObservationIgnored private(set) var monitor: ClipboardMonitor!
+
+    var filter: ClipFilter = .all
+    var search = ""
     /// Settings reopens on the last tab. Test and snapshot runs leave it alone.
     var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settings.tab") ?? "") ?? .general {
         didSet { if !Store.isOverridden { UserDefaults.standard.set(settingsTab.rawValue, forKey: "settings.tab") } }
     }
+    /// While paused, copies are not recorded.
+    var isPaused = false {
+        didSet { if !Store.isOverridden { UserDefaults.standard.set(isPaused, forKey: "paused") } }
+    }
+
+    var maxItems: Int { UserDefaults.standard.integer(forKey: Prefs.maxItems) }
+    var maxImageBytes: Int { UserDefaults.standard.integer(forKey: Prefs.maxImageMB) * 1_000_000 }
 
     init(container: ModelContainer) {
+        UserDefaults.standard.register(defaults: [Prefs.maxItems: 100, Prefs.maxImageMB: 500])
         self.container = container
+        self.images = ImageStore(directory: Store.imagesDirectory)
+        self.pasteboard = Store.isOverridden ? NSPasteboard(name: .init("com.efandino.clipshelf.test")) : .general
+        if !Store.isOverridden { isPaused = UserDefaults.standard.bool(forKey: "paused") }
+        monitor = ClipboardMonitor(model: self)
+        monitor.start()
     }
 
-    func addItem(title: String = "") {
-        let item = Item(title: ItemTitle.clean(title))
-        if sidebar == .starred { item.isStarred = true }
-        container.mainContext.insert(item)
-        selection = item.id
+    private var context: ModelContext { container.mainContext }
+
+    func allItems() -> [ClipItem] {
+        (try? context.fetch(FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
     }
+
+    private func existing(fingerprint: String) -> ClipItem? {
+        var query = FetchDescriptor<ClipItem>(predicate: #Predicate { $0.fingerprint == fingerprint })
+        query.fetchLimit = 1
+        return (try? context.fetch(query))?.first
+    }
+
+    // MARK: Recording
+
+    /// Records copied text. Copying the same text again moves its item to the top.
+    @discardableResult
+    func addText(_ text: String, source: String?) -> ClipItem? {
+        guard ClipText.isWorthKeeping(text) else { return nil }
+        let fingerprint = ClipText.fingerprint(text: text)
+        if let old = existing(fingerprint: fingerprint) {
+            old.createdAt = .now
+            try? context.save()
+            return old
+        }
+        let item = ClipItem(kind: .text, fingerprint: fingerprint)
+        item.text = text
+        item.sourceApp = source
+        context.insert(item)
+        finishInsert()
+        return item
+    }
+
+    /// Records a copied image (PNG data). The file goes to the images folder.
+    @discardableResult
+    func addImage(png: Data, source: String?) -> ClipItem? {
+        let fingerprint = ClipText.fingerprint(png)
+        if let old = existing(fingerprint: fingerprint) {
+            old.createdAt = .now
+            try? context.save()
+            return old
+        }
+        guard let size = ImageStore.pixelSize(of: png) else { return nil }
+        let item = ClipItem(kind: .image, fingerprint: fingerprint)
+        let fileName = "\(item.uuid.uuidString).png"
+        guard images.save(png, as: fileName) else { return nil }
+        item.imageFileName = fileName
+        item.imageBytes = png.count
+        item.pixelWidth = size.width
+        item.pixelHeight = size.height
+        item.thumbnail = ImageStore.thumbnail(of: png)
+        item.sourceApp = source
+        context.insert(item)
+        finishInsert()
+        return item
+    }
+
+    private func finishInsert() {
+        try? context.save()
+        trim()
+    }
+
+    // MARK: Using and removing
+
+    /// Puts an item back on the clipboard and moves it to the top of the history.
+    func copyBack(_ item: ClipItem) {
+        pasteboard.clearContents()
+        switch item.kind {
+        case .text:
+            pasteboard.setString(item.text ?? "", forType: .string)
+        case .image:
+            guard let name = item.imageFileName, let png = images.data(named: name) else { return }
+            // The original PNG bytes, so the image comes back unchanged. TIFF is for apps that only read TIFF.
+            pasteboard.setData(png, forType: .png)
+            if let tiff = NSImage(data: png)?.tiffRepresentation { pasteboard.setData(tiff, forType: .tiff) }
+        }
+        monitor.ignoreCurrentContents()
+        item.createdAt = .now
+        try? context.save()
+    }
+
+    func delete(_ item: ClipItem) {
+        if let name = item.imageFileName { images.remove(named: name) }
+        context.delete(item)
+        try? context.save()
+    }
+
+    func togglePin(_ item: ClipItem) {
+        item.isPinned.toggle()
+        try? context.save()
+    }
+
+    /// Removes everything except pinned items.
+    func clearHistory() {
+        for item in allItems() where !item.isPinned { delete(item) }
+    }
+
+    /// Applies the history limits from Settings.
+    func trim(maxItems: Int? = nil, maxImageBytes: Int? = nil) {
+        let items = allItems()
+        let maxItems = maxItems ?? self.maxItems
+        let maxImageBytes = maxImageBytes ?? self.maxImageBytes
+        let entries = items.map { TrimEntry(id: $0.uuid, createdAt: $0.createdAt, isPinned: $0.isPinned, imageBytes: $0.imageBytes) }
+        let doomed = Set(HistoryTrim.idsToDelete(entries, maxItems: maxItems, maxImageBytes: maxImageBytes))
+        for item in items where doomed.contains(item.uuid) { delete(item) }
+    }
+}
+
+/// UserDefaults keys for the settings.
+enum Prefs {
+    static let maxItems = "maxItems"
+    static let maxImageMB = "maxImageMB"
 }
