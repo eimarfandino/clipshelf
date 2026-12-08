@@ -6,6 +6,8 @@
 # Usage: ./build.sh            release build, install
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --open     install, then quit the running copy and open the new one
+# VERSION=1.2.3 ./build.sh      stamp that version (the release workflow does this);
+#                               without it, the latest v* tag, or 0.1.0 when there is none
 set -euo pipefail
 here=${0:A:h}
 name="ClipShelf"
@@ -37,11 +39,15 @@ mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
-sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
+version="${VERSION:-}"
+[[ -n "$version" ]] || version=$(git -C "$here" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null | sed 's/^v//' || true)
+[[ -n "$version" ]] || version=0.1.0
+sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" -e "s/__VERSION__/$version/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
 if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   car="$here/Resources/Assets.car"
-  if [[ ! -f "$car" || -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ]]; then
+  # On CI a fresh checkout has no meaningful file times: use the committed icon files.
+  if [[ ! -f "$car" || ( -z "${CI:-}" && -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ) ]]; then
     "$here/tools/make_icon.sh"
   fi
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"

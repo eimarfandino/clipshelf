@@ -50,3 +50,9 @@ The bama plugin has a skill for each step: `mac-design` (design rules),
 ## Git
 
 - Commit after each working change, with a message that says what the user can now do.
+- Use Conventional Commits: `feat: ...`, `fix: ...`, `perf: ...`, or `docs:`, `chore:`, `ci:`, `refactor:`, `test:`. Every push to `main` can publish a release (see Releases), and the prefix decides the version: `feat` minor, `fix`/`perf` patch, `feat!:` or a `BREAKING CHANGE:` line major, the rest no release.
+- No `Co-Authored-By` or other Claude attribution lines in commits.
+
+## Releases
+
+`.github/workflows/release.yml` runs on every push to `main`: tests, then `tools/next-version.sh` picks the version from the commits since the last `v*` tag, then `tools/make-dmg.sh` builds the DMG and `gh release create` publishes it with notes. No release when no commit is a `feat`, `fix`, `perf`, or breaking change. The version is never committed: the tag is the source of truth, and `build.sh` stamps it into Info.plist (`VERSION=x.y.z ./build.sh`). Check the rules with `tools/test-next-version.sh`.

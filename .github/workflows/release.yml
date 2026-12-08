@@ -1,0 +1,75 @@
+# On every push to main: run the tests, work out the next version from the
+# Conventional Commits since the last release (tools/next-version.sh), and, when
+# the commits call for one, build the DMG and publish it as a GitHub Release.
+#   feat: -> minor   fix:/perf: -> patch   feat!: or BREAKING CHANGE: -> major
+#   docs:, chore:, ci:, refactor:, test: and the like -> no release
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the tag and the release
+
+# One release at a time. A newer push waits for the running one to finish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version script reads the full history and tags
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Version script tests
+        run: tools/test-next-version.sh
+
+      - name: Unit tests
+        run: swift test --scratch-path "$RUNNER_TEMP/test-build"
+
+      - name: Next version
+        id: version
+        run: |
+          version=$(tools/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then
+            echo "No feat, fix, perf, or breaking commit since the last release: nothing to publish."
+          else
+            echo "Next version: $version"
+          fi
+
+      - name: Release notes
+        if: steps.version.outputs.version != ''
+        run: |
+          tools/next-version.sh --notes > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || echo "Initial release." > "$RUNNER_TEMP/notes.md"
+
+      - name: Build the DMG
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tools/make-dmg.sh
+          (cd dist && shasum -a 256 "ClipShelf-$VERSION.dmg" > "ClipShelf-$VERSION.dmg.sha256")
+
+      - name: Publish the release
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            "dist/ClipShelf-$VERSION.dmg" "dist/ClipShelf-$VERSION.dmg.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "ClipShelf $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

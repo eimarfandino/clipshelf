@@ -33,6 +33,8 @@ The app is not notarized by Apple, so macOS blocks the first launch on a Mac it 
 xattr -dr com.apple.quarantine /Applications/ClipShelf.app
 ```
 
+Release builds are signed ad hoc, so macOS may ask for the Screen Recording permission again after each update.
+
 ## Build and install
 
 ```bash
@@ -94,6 +96,19 @@ tools/grid-lint.sh                                                   # spacing n
 ```
 
 The self-test, snapshots, and seed data only run against a private store in `/tmp` (`APP_STORE`), a private pasteboard, and never touch your real history or clipboard. See `CLAUDE.md` for the full set of project rules.
+
+## Releases
+
+Releases are automatic. Every push to `main` runs the tests and, when the commits call for it, publishes a new DMG on the Releases page. The version comes from [Conventional Commits](https://www.conventionalcommits.org) since the last release:
+
+| Commit | Release |
+| --- | --- |
+| `feat: ...` | minor (0.2.0 → 0.3.0) |
+| `fix: ...`, `perf: ...` | patch (0.2.0 → 0.2.1) |
+| `feat!: ...` or a `BREAKING CHANGE:` line | major (0.2.0 → 1.0.0) |
+| `docs:`, `chore:`, `ci:`, `refactor:`, `test:` | no release |
+
+The workflow is `.github/workflows/release.yml`; the version rules are in `tools/next-version.sh` and tested by `tools/test-next-version.sh`. The version is stored as a git tag (`v1.2.3`), not in a file, and the release notes list the commits.
 
 ## Not included
 
